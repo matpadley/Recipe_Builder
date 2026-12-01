@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore RecipeIngredients.slnx
+
+      - name: Build
+        run: dotnet build RecipeIngredients.slnx --no-restore -c Release
+
+      - name: Test
+        run: dotnet test RecipeIngredients.slnx --no-build -c Release
