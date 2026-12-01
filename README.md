@@ -51,8 +51,10 @@ HTTPS profile).
 
 ## Running with Docker
 
-Put the connection string in `secrets/db_connection_string.txt` (git-ignored),
-then:
+Put the connection string in `secrets/db_connection_string.txt` and a Claude API
+key (used by `POST /api/recipes/generate`) in `secrets/anthropic_api_key.txt`
+(both git-ignored; outside Docker use `Anthropic:ApiKey`, and optionally
+`Anthropic:Model`, default `claude-opus-5-5`), then:
 
 ```bash
 docker compose up -d --build
@@ -89,6 +91,7 @@ JSON endpoints, all requiring the `X-Api-Key` header (`Api:Key` / `Api__Key` sec
 | GET | `/api/recipes/{id}` | Get one recipe |
 | POST | `/api/recipes` | Save a recipe (id assigned by the server) |
 | DELETE | `/api/recipes/{id}` | Delete a recipe |
+| POST | `/api/recipes/generate` | Body `{type, servings?}`. Asks Claude for a vegetarian recipe from the stock on hand, saves it and returns it (503 if no Anthropic key, 502 if Claude fails) |
 | POST | `/api/recipes/{id}/made` | Same as "I made this" |
 
 ```bash

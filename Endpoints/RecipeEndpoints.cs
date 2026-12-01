@@ -25,6 +25,32 @@ public static class RecipeEndpoints
             return Results.Created($"/api/recipes/{recipe.Id}", recipe);
         });
 
+        recipes.MapPost("/generate", async (GenerateRecipeRequest request, IRecipeGenerator generator, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Type))
+            {
+                return Results.BadRequest("type is required");
+            }
+
+            try
+            {
+                var recipe = await generator.GenerateAsync(request.Type.Trim(), request.Servings, ct);
+                return Results.Created($"/api/recipes/{recipe.Id}", recipe);
+            }
+            catch (RecipeGenerationException ex) when (ex.NotConfigured)
+            {
+                return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+            catch (RecipeGenerationException ex)
+            {
+                return Results.Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway);
+            }
+            catch (Anthropic.Exceptions.AnthropicApiException ex)
+            {
+                return Results.Problem("Claude request failed: " + ex.Message, statusCode: StatusCodes.Status502BadGateway);
+            }
+        });
+
         recipes.MapDelete("/{id:int}", async (int id, IRecipeStore store) =>
             await store.DeleteAsync(id) ? Results.NoContent() : Results.NotFound());
 
@@ -55,3 +81,5 @@ public static class RecipeEndpoints
 }
 
 public sealed record FavouriteRequest(bool IsFavourite);
+
+public sealed record GenerateRecipeRequest(string Type, int? Servings = null);

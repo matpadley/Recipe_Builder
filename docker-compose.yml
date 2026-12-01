@@ -9,12 +9,15 @@ services:
     secrets:
       - ConnectionStrings__Default
       - Api__Key
+      - Anthropic__ApiKey
     volumes:
       - recipe-data:/app/data
 
 secrets:
   Api__Key:
     file: ./secrets/api_key.txt   # never commit; generate with: openssl rand -base64 32
+  Anthropic__ApiKey:
+    file: ./secrets/anthropic_api_key.txt   # Claude API key for POST /api/recipes/generate
   ConnectionStrings__Default:
     file: ./secrets/db_connection_string.txt
 

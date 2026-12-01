@@ -22,6 +22,7 @@ API=http://SERVER_HOST:8090/api
 | GET | `/recipes/{id}` | | Get one recipe |
 | POST | `/recipes` | recipe | Save a recipe (id assigned) |
 | DELETE | `/recipes/{id}` | | Delete a recipe |
+| POST | `/recipes/generate` | `{type, servings?}` | Ask Claude for a recipe from current stock; saved and returned |
 | POST | `/recipes/{id}/made` | | Deduct its ingredients and mark it used |
 
 Send JSON with `-H 'Content-Type: application/json'`. Invalid units give a 400.

@@ -22,6 +22,8 @@ builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
 builder.Services.AddScoped<IIngredientStore, DbIngredientStore>();
 builder.Services.AddScoped<IRecipeStore, DbRecipeStore>();
 builder.Services.AddScoped<IStapleStore, DbStapleStore>();
+builder.Services.AddSingleton<IRecipeCompletionClient, ClaudeCompletionClient>();
+builder.Services.AddScoped<IRecipeGenerator, RecipeGenerator>();
 
 var app = builder.Build();
 
