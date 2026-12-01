@@ -10,7 +10,8 @@ public sealed class RecipeGenerator(
     IIngredientStore ingredients,
     IStapleStore staples,
     IRecipeStore recipes,
-    IRecipeCompletionClient client) : IRecipeGenerator
+    IRecipeCompletionClient client,
+    ILogger<RecipeGenerator>? logger = null) : IRecipeGenerator
 {
     private static readonly Lazy<string> SystemPrompt = new(() =>
     {
@@ -45,6 +46,8 @@ public sealed class RecipeGenerator(
             }
             catch (RecipeGenerationException ex)
             {
+                logger?.LogWarning(ex, "Recipe attempt {Attempt} unusable: {Message}. Raw reply:\n{Reply}",
+                    attempt + 1, ex.Message, text);
                 last = ex;
             }
         }
