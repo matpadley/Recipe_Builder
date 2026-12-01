@@ -25,13 +25,14 @@ public static class RecipeEndpoints
             return Results.Created($"/api/recipes/{recipe.Id}", recipe);
         });
 
-        recipes.MapPost("/generate", async (GenerateRecipeRequest request, IRecipeGenerator generator, CancellationToken ct) =>
+        recipes.MapPost("/generate", async (GenerateRecipeRequest request, IRecipeGenerator generator, ILogger<GenerateRecipeRequest> logger, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Type))
             {
                 return Results.BadRequest("type is required");
             }
 
+            logger.LogInformation("Generate recipe requested: type={Type}, servings={Servings}", request.Type, request.Servings);
             try
             {
                 var recipe = await generator.GenerateAsync(request.Type.Trim(), request.Servings, ct);
@@ -39,14 +40,17 @@ public static class RecipeEndpoints
             }
             catch (RecipeGenerationException ex) when (ex.NotConfigured)
             {
+                logger.LogError(ex, "Recipe generation not configured");
                 return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
             }
             catch (RecipeGenerationException ex)
             {
+                logger.LogError(ex, "Recipe generation failed: {Message}", ex.Message);
                 return Results.Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway);
             }
             catch (Anthropic.Exceptions.AnthropicApiException ex)
             {
+                logger.LogError(ex, "Claude request failed: {Message}", ex.Message);
                 return Results.Problem("Claude request failed: " + ex.Message, statusCode: StatusCodes.Status502BadGateway);
             }
         });
