@@ -55,6 +55,52 @@ public static class RecipeEndpoints
             }
         });
 
+        // Applies an edit, e.g. a proposal from the chat endpoint the user accepted.
+        recipes.MapPut("/{id:int}", async (int id, Recipe recipe, IRecipeStore store) =>
+        {
+            try
+            {
+                RecipeGenerator.ValidateRecipe(recipe);
+            }
+            catch (RecipeGenerationException ex)
+            {
+                return Results.BadRequest(ex.Message);
+            }
+
+            return await store.UpdateAsync(id, recipe) is { } saved ? Results.Ok(saved) : Results.NotFound();
+        });
+
+        // Chat about a saved recipe. A changed recipe is returned as a proposal and is not saved.
+        recipes.MapPost("/{id:int}/chat", async (int id, ChatRequest request, IRecipeChat chat, ILogger<ChatRequest> logger, CancellationToken ct) =>
+        {
+            var turns = request.Messages?.Select(m => new ChatTurn(m.Role ?? "", m.Content ?? "")).ToList();
+            if (RecipeChat.ValidateMessages(turns) is { } error)
+            {
+                return Results.BadRequest(error);
+            }
+
+            logger.LogInformation("Recipe chat: id={Id}, messages={Count}", id, turns!.Count);
+            try
+            {
+                return await chat.ChatAsync(id, turns, ct) is { } result ? Results.Ok(result) : Results.NotFound();
+            }
+            catch (RecipeGenerationException ex) when (ex.NotConfigured)
+            {
+                logger.LogError(ex, "Recipe chat not configured");
+                return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+            catch (RecipeGenerationException ex)
+            {
+                logger.LogError(ex, "Recipe chat failed: {Message}", ex.Message);
+                return Results.Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway);
+            }
+            catch (Anthropic.Exceptions.AnthropicApiException ex)
+            {
+                logger.LogError(ex, "Claude request failed: {Message}", ex.Message);
+                return Results.Problem("Claude request failed: " + ex.Message, statusCode: StatusCodes.Status502BadGateway);
+            }
+        });
+
         recipes.MapDelete("/{id:int}", async (int id, IRecipeStore store) =>
             await store.DeleteAsync(id) ? Results.NoContent() : Results.NotFound());
 
@@ -87,3 +133,7 @@ public static class RecipeEndpoints
 public sealed record FavouriteRequest(bool IsFavourite);
 
 public sealed record GenerateRecipeRequest(string Type, int? Servings = null);
+
+public sealed record ChatMessage(string? Role, string? Content);
+
+public sealed record ChatRequest(List<ChatMessage>? Messages);

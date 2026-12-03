@@ -90,7 +90,9 @@ JSON endpoints, all requiring the `X-Api-Key` header (`Api:Key` / `Api__Key` sec
 | GET | `/api/recipes` | List saved recipes |
 | GET | `/api/recipes/{id}` | Get one recipe |
 | POST | `/api/recipes` | Save a recipe (id assigned by the server) |
+| PUT | `/api/recipes/{id}` | Replace a recipe's content (keeps id, favourite, last used, created). Use it to apply a chat proposal |
 | DELETE | `/api/recipes/{id}` | Delete a recipe |
+| POST | `/api/recipes/{id}/chat` | Body `{messages: [{role: "user"\|"assistant", content}]}`: the whole chat so far, starting and ending with `user`. Returns `{reply, recipe}`; `recipe` is a full updated recipe proposal, or null if unchanged. Nothing is saved (400 bad history, 404 no recipe, 503 no Anthropic key, 502 if Claude fails) |
 | POST | `/api/recipes/generate` | Body `{type, servings?}`. Asks Claude for a vegetarian recipe from the stock on hand, saves it and returns it (503 if no Anthropic key, 502 if Claude fails) |
 | POST | `/api/recipes/{id}/made` | Same as "I made this" |
 

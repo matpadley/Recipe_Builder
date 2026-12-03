@@ -21,7 +21,9 @@ API=http://SERVER_HOST:8090/api
 | GET | `/recipes` | | List saved recipes |
 | GET | `/recipes/{id}` | | Get one recipe |
 | POST | `/recipes` | recipe | Save a recipe (id assigned) |
+| PUT | `/recipes/{id}` | recipe | Replace a recipe's content (e.g. apply a chat proposal) |
 | DELETE | `/recipes/{id}` | | Delete a recipe |
+| POST | `/recipes/{id}/chat` | `{messages: [{role, content}]}` | Chat with Claude about a recipe; returns `{reply, recipe}` where `recipe` is a proposed update or null. Not saved |
 | POST | `/recipes/generate` | `{type, servings?}` | Ask Claude for a recipe from current stock; saved and returned |
 | POST | `/recipes/{id}/made` | | Deduct its ingredients and mark it used |
 

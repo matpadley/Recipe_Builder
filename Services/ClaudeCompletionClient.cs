@@ -3,11 +3,15 @@ using Anthropic.Models.Messages;
 
 namespace RecipeIngredients.Services;
 
-public sealed class ClaudeCompletionClient(IConfiguration config, ILogger<ClaudeCompletionClient> logger) : IRecipeCompletionClient
+public sealed class ClaudeCompletionClient(IConfiguration config, ILogger<ClaudeCompletionClient> logger)
+    : IRecipeCompletionClient, IRecipeChatClient
 {
     private const string DefaultModel = "claude-opus-5-5";
 
-    public async Task<string> CompleteAsync(string system, string user, CancellationToken ct)
+    public Task<string> CompleteAsync(string system, string user, CancellationToken ct) =>
+        CompleteAsync(system, [new ChatTurn("user", user)], ct);
+
+    public async Task<string> CompleteAsync(string system, IReadOnlyList<ChatTurn> messages, CancellationToken ct)
     {
         var apiKey = config["Anthropic:ApiKey"];
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -16,10 +20,11 @@ public sealed class ClaudeCompletionClient(IConfiguration config, ILogger<Claude
         }
 
         var model = config["Anthropic:Model"] ?? DefaultModel;
+        var userChars = messages.Sum(m => m.Content.Length);
         logger.LogInformation(
-            "Calling Anthropic: model={Model}, keyLength={KeyLength}, systemChars={SystemChars}, userChars={UserChars}",
-            model, apiKey.Length, system.Length, user.Length);
-        logger.LogDebug("Anthropic user prompt:\n{Prompt}", user);
+            "Calling Anthropic: model={Model}, keyLength={KeyLength}, systemChars={SystemChars}, messages={Messages}, messageChars={MessageChars}",
+            model, apiKey.Length, system.Length, messages.Count, userChars);
+        logger.LogDebug("Anthropic last message:\n{Prompt}", messages[^1].Content);
 
         var client = new AnthropicClient { ApiKey = apiKey };
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -31,7 +36,7 @@ public sealed class ClaudeCompletionClient(IConfiguration config, ILogger<Claude
                 Model = model,
                 MaxTokens = 8000,
                 System = system,
-                Messages = [new UserMessageParam { Content = user }],
+                Messages = [.. messages.Select(ToParam)],
             }, ct);
         }
         catch (Exception ex)
@@ -49,4 +54,8 @@ public sealed class ClaudeCompletionClient(IConfiguration config, ILogger<Claude
         logger.LogDebug("Anthropic reply:\n{Reply}", text);
         return text;
     }
+
+    private static MessageParam ToParam(ChatTurn turn) => turn.Role == "assistant"
+        ? new AssistantMessageParam { Content = turn.Content }
+        : new UserMessageParam { Content = turn.Content };
 }

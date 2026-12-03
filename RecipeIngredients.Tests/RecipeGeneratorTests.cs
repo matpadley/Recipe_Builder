@@ -84,6 +84,7 @@ public class RecipeGeneratorTests
         public Task<List<Recipe>> GetAllAsync() => Task.FromResult(new List<Recipe>());
         public Task<Recipe?> GetAsync(int id) => Task.FromResult<Recipe?>(null);
         public Task AddAsync(Recipe recipe) { Added.Add(recipe); return Task.CompletedTask; }
+        public Task<Recipe?> UpdateAsync(int id, Recipe updated) => Task.FromResult<Recipe?>(null);
         public Task SetFavouriteAsync(int id, bool isFavourite) => Task.CompletedTask;
         public Task MarkUsedAsync(int id) => Task.CompletedTask;
         public Task ReplaceAllAsync(List<Recipe> recipes) => Task.CompletedTask;
