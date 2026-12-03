@@ -1,0 +1,125 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Nav
+@inject DemoModeInfo Demo
+@inject ShellNavClient Shell
+
+<MudThemeProvider @ref="_provider" @bind-IsDarkMode="_dark" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudText Typo="Typo.h6" Class="mr-4 d-none d-md-block">Home</MudText>
+        @foreach (var a in _apps)
+        {
+            var active = a.Key == "recipes";
+            <MudButton Href="@a.Href" Color="Color.Inherit" StartIcon="@IconFor(a.Icon)" Class="mr-1"
+                       Style="@(active ? "background:rgba(255,255,255,.22);font-weight:600" : null)">
+                <span class="d-none d-sm-inline">@a.Title</span>
+            </MudButton>
+        }
+        @if (_apps.Count == 0)
+        {
+            <MudText Typo="Typo.h6">Recipes</MudText>
+        }
+        <MudSpacer />
+        @if (Demo.Services.Count > 0)
+        {
+            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Class="mr-2 d-none d-sm-flex">Demo data: @string.Join(", ", Demo.Services)</MudChip>
+        }
+        <MudIconButton Icon="@(_dark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)" Color="Color.Inherit" OnClick="() => _dark = !_dark" />
+    </MudAppBar>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.Large" Class="my-4">
+            @if (Demo.Problems.Count > 0)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">
+                    <MudText Typo="Typo.h6">Recipes is not configured</MudText>
+                    @foreach (var p in Demo.Problems.Values)
+                    {
+                        <MudText>@p</MudText>
+                    }
+                </MudAlert>
+            }
+            else
+            {
+                <MudTabs Elevation="1" Rounded="true" Class="mb-4" ActivePanelIndex="TabIndex" ActivePanelIndexChanged="GoToTab">
+                    @foreach (var t in Tabs)
+                    {
+                        <MudTabPanel Text="@t.Title" Icon="@t.Icon" />
+                    }
+                </MudTabs>
+                <ErrorBoundary @ref="_boundary">
+                    <ChildContent>@Body</ChildContent>
+                    <ErrorContent Context="ex">
+                        <MudAlert Severity="Severity.Error" Class="mb-3">
+                            Something went wrong talking to the recipes service. Check that it is running and the API key is correct.
+                            <br /><small>@ex.Message</small>
+                        </MudAlert>
+                        <MudButton Variant="Variant.Outlined" OnClick="() => _boundary?.Recover()">Try again</MudButton>
+                    </ErrorContent>
+                </ErrorBoundary>
+            }
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    // Hrefs are relative to the /recipes path base.
+    private sealed record Tab(string Title, string Href, string Icon);
+
+    private static readonly Tab[] Tabs =
+    [
+        new("Saved recipes", "", Icons.Material.Filled.MenuBook),
+        new("Ingredients", "ingredients", Icons.Material.Filled.Kitchen),
+        new("Staples", "staples", Icons.Material.Filled.Inventory2),
+    ];
+
+    private IReadOnlyList<ShellApp> _apps = [];
+
+    private static string IconFor(string name) =>
+        typeof(Icons.Material.Filled).GetField(name)?.GetValue(null) as string ?? Icons.Material.Filled.Apps;
+
+    private int TabIndex
+    {
+        get
+        {
+            var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
+            var i = Array.FindIndex(Tabs, t => t.Href != "" && (path == t.Href || path.StartsWith(t.Href + "/")));
+            return i < 0 ? 0 : i;
+        }
+    }
+
+    private void GoToTab(int index)
+    {
+        if (index != TabIndex) Nav.NavigateTo(Tabs[index].Href);
+    }
+
+    private MudThemeProvider? _provider;
+    private bool _dark;
+    private ErrorBoundary? _boundary;
+
+    protected override async Task OnInitializedAsync() => _apps = await Shell.GetAppsAsync();
+
+    protected override void OnParametersSet()
+    {
+        _boundary?.Recover();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _provider is not null)
+        {
+            _dark = await _provider.GetSystemDarkModeAsync();
+            StateHasChanged();
+        }
+    }
+}

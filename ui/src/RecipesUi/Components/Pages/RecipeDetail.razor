@@ -1,0 +1,148 @@
+@page "/{Id:int}"
+@inject IRecipeClient RecipeClient
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>@(_recipe?.Title ?? "Recipe")</PageTitle>
+
+@if (!_loaded)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (_recipe is null)
+{
+    <MudAlert Severity="Severity.Warning">Recipe not found.</MudAlert>
+    <MudButton Href="/recipes" Class="mt-2">Back to recipes</MudButton>
+}
+else
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudText Typo="Typo.h4" Style="flex:1">@_recipe.Title</MudText>
+        <MudIconButton Icon="@(_recipe.IsFavourite ? Icons.Material.Filled.Favorite : Icons.Material.Outlined.FavoriteBorder)" Color="@(_recipe.IsFavourite ? Color.Error : Color.Default)" OnClick="ToggleFavourite" />
+    </MudStack>
+    <MudText Color="Color.Secondary" Class="mb-2">@_recipe.Description</MudText>
+    <MudText Typo="Typo.body2" Class="mb-4">
+        @if (_recipe.Servings.HasValue) { <span>Serves @_recipe.Servings · </span> }
+        @_recipe.PrepMinutes min prep · @_recipe.CookMinutes min cook
+        @if (_recipe.LastUsedUtc.HasValue) { <span> · last made @_recipe.LastUsedUtc.Value.ToLocalTime().ToString("d MMM")</span> }
+    </MudText>
+
+    <MudGrid>
+        <MudItem xs="12" md="5">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Ingredients</MudText>
+                <MudList T="string" Dense="true">
+                    @foreach (var i in _recipe.Ingredients)
+                    {
+                        <MudListItem>@Describe(i)</MudListItem>
+                    }
+                </MudList>
+                @if (_recipe.Nutrition is not null)
+                {
+                    <MudDivider Class="my-2" />
+                    <MudText Typo="Typo.caption">Per serving: @_recipe.Nutrition.Kcal kcal · @_recipe.Nutrition.ProteinG g protein · @_recipe.Nutrition.CarbsG g carbs</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="7">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Method</MudText>
+                @foreach (var (step, n) in _recipe.Steps.Select((s, i) => (s, i)))
+                {
+                    <MudText Class="mb-2"><b>@(n + 1).</b> @step</MudText>
+                }
+                @if (!string.IsNullOrWhiteSpace(_recipe.Notes))
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3">@_recipe.Notes</MudAlert>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudStack Row="true" Class="mt-4">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="MadeAsync">I made this</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Chat" OnClick="OpenChatAsync">Edit with chat</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteAsync">Delete</MudButton>
+        <ExportButton FileName="@($"recipe-{Slug(_recipe.Title)}")" Content="ExportCsv" Json="ExportJson" />
+        <MudButton Variant="Variant.Text" Href="/recipes">Back</MudButton>
+    </MudStack>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Recipe? _recipe;
+    private bool _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _recipe = await RecipeClient.GetAsync(Id);
+        _loaded = true;
+    }
+
+    private static string Describe(RecipeIngredient i) => RecipeText.Describe(i);
+
+    private static string Slug(string title)
+    {
+        var slug = new string(title.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
+        return slug.Length == 0 ? "export" : slug;
+    }
+
+    private string ExportJson() => JsonTransfer.Export("recipes", [_recipe!]);
+
+    private string ExportCsv() => CsvExport.Build(
+        ["Section", "Item", "Detail"],
+        RecipeRows(_recipe!));
+
+    private static IEnumerable<IEnumerable<object?>> RecipeRows(Recipe r)
+    {
+        yield return ["Title", r.Title, r.Description];
+        yield return ["Servings", r.Servings, null];
+        yield return ["Prep (min)", r.PrepMinutes, null];
+        yield return ["Cook (min)", r.CookMinutes, null];
+        if (r.Nutrition is not null)
+            yield return ["Nutrition per serving", $"{r.Nutrition.Kcal} kcal", $"{r.Nutrition.ProteinG} g protein, {r.Nutrition.CarbsG} g carbs"];
+        yield return ["Tags", string.Join("; ", r.Tags), null];
+        foreach (var i in r.Ingredients)
+            yield return ["Ingredient", i.Name, RecipeText.Quantity(i) is { Length: > 0 } q ? (i.Note is { Length: > 0 } ? $"{q} ({i.Note})" : q) : i.Note];
+        foreach (var (step, n) in r.Steps.Select((s, n) => (s, n)))
+            yield return [$"Step {n + 1}", step, null];
+        if (!string.IsNullOrWhiteSpace(r.Notes))
+            yield return ["Notes", r.Notes, null];
+    }
+
+    private async Task ToggleFavourite()
+    {
+        await RecipeClient.SetFavouriteAsync(Id, !_recipe!.IsFavourite);
+        _recipe = await RecipeClient.GetAsync(Id);
+    }
+
+    private async Task MadeAsync()
+    {
+        await RecipeClient.MarkMadeAsync(Id);
+        _recipe = await RecipeClient.GetAsync(Id);
+        Snackbar.Add("Marked as made", Severity.Success);
+    }
+
+    private async Task OpenChatAsync()
+    {
+        var dialog = await DialogService.ShowAsync<RecipeChatDialog>("Edit with chat",
+            new DialogParameters<RecipeChatDialog>
+            {
+                { x => x.RecipeTitle, _recipe!.Title },
+                { x => x.RecipeId, Id }
+            },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false });
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: true })
+        {
+            _recipe = await RecipeClient.GetAsync(Id);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        await RecipeClient.DeleteAsync(Id);
+        Nav.NavigateTo("/recipes");
+    }
+}

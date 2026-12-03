@@ -11,6 +11,10 @@
     <Content Remove="RecipeIngredients.Tests\**" />
     <EmbeddedResource Remove="RecipeIngredients.Tests\**" />
     <None Remove="RecipeIngredients.Tests\**" />
+    <Compile Remove="ui\**" />
+    <Content Remove="ui\**" />
+    <EmbeddedResource Remove="ui\**" />
+    <None Remove="ui\**" />
   </ItemGroup>
 
   <ItemGroup>

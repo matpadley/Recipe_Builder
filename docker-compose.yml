@@ -13,6 +13,27 @@ services:
     volumes:
       - recipe-data:/app/data
 
+  recipe-ui:
+    build: ./ui
+    image: recipe-ui
+    container_name: recipe-ui
+    restart: unless-stopped
+    depends_on:
+      - recipe-app
+    ports:
+      - "9101:8080"   # the home_app shell proxies /recipes/** here (Upstreams__recipes)
+    extra_hosts:
+      - "web.local:host-gateway"
+    environment:
+      TZ: Europe/London
+      PathBase: /recipes
+      Services__Recipes__BaseUrl: http://recipe-app:8080   # compose network, no host hop
+      Shell__Url: ${SHELL_URL:-http://web.local:9000}      # shared top bar; optional
+    secrets:
+      # Same key file as the API. The UI never gets the Anthropic key or the DB connection string.
+      - source: Api__Key
+        target: Services__Recipes__ApiKey
+
 secrets:
   Api__Key:
     file: ./secrets/api_key.txt   # never commit; generate with: openssl rand -base64 32

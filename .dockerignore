@@ -13,3 +13,4 @@ data/
 docker-compose.yml
 RecipeIngredients.Tests/
 RecipeIngredients.slnx
+ui/

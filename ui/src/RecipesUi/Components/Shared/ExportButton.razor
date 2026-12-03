@@ -1,0 +1,46 @@
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+<MudMenu Label="Export"
+         StartIcon="@Icons.Material.Filled.Download"
+         Variant="Variant.Outlined"
+         Size="Size.Small"
+         Dense="true">
+    @if (Json is not null || JsonAsync is not null)
+    {
+        <MudMenuItem OnClick="() => ExportAsync(true)">JSON</MudMenuItem>
+    }
+    @if (Content is not null || ContentAsync is not null)
+    {
+        <MudMenuItem OnClick="() => ExportAsync(false)">CSV</MudMenuItem>
+    }
+</MudMenu>
+
+@code {
+    /// <summary>File name without extension; today's date is appended.</summary>
+    [Parameter, EditorRequired] public string FileName { get; set; } = "export";
+
+    /// <summary>Produce the text at click time, so the export reflects current data.</summary>
+    [Parameter] public Func<string>? Content { get; set; }
+    [Parameter] public Func<Task<string>>? ContentAsync { get; set; }
+    [Parameter] public Func<string>? Json { get; set; }
+    [Parameter] public Func<Task<string>>? JsonAsync { get; set; }
+
+    private async Task ExportAsync(bool json)
+    {
+        try
+        {
+            string text;
+            if (json) text = JsonAsync is not null ? await JsonAsync() : Json!();
+            else text = "﻿" + (ContentAsync is not null ? await ContentAsync() : Content!()); // BOM so Excel reads UTF-8 (e.g. £)
+
+            var name = $"{FileName}-{DateTime.Now:yyyy-MM-dd}.{(json ? "json" : "csv")}";
+            var mime = json ? "application/json;charset=utf-8" : "text/csv;charset=utf-8";
+            await JS.InvokeVoidAsync("recipesUiDownload", name, text, mime);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Export failed: {ex.Message}", Severity.Error);
+        }
+    }
+}
