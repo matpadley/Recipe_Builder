@@ -1,0 +1,126 @@
+@using RecipesUi.Models
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Edit with chat</MudText>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            @(RecipeId.HasValue ? $"{RecipeTitle} (recipe #{RecipeId})" : $"{RecipeTitle} (new recipe)")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudPaper Outlined="true" Class="pa-3" Style="height:45vh; overflow-y:auto">
+                @if (_messages.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
+                        Ask for changes to this recipe, for example:
+                    </MudText>
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                        @foreach (var s in _suggestions)
+                        {
+                            <MudChip T="string" Size="Size.Small" OnClick="@(() => _input = s)">@s</MudChip>
+                        }
+                    </MudStack>
+                }
+                else
+                {
+                    <MudStack Spacing="2">
+                        @foreach (var m in _messages)
+                        {
+                            <div style="display:flex; justify-content:@(m.FromUser ? "flex-end" : "flex-start")">
+                                <MudPaper Elevation="0"
+                                          Class="@($"pa-2 px-3 {(m.FromUser ? "mud-theme-primary" : "")}")"
+                                          Style="max-width:85%; white-space:pre-wrap">
+                                    <MudText Typo="Typo.body2">@m.Text</MudText>
+                                </MudPaper>
+                            </div>
+                        }
+                        @if (_busy)
+                        {
+                            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Style="max-width:120px" />
+                        }
+                    </MudStack>
+                }
+            </MudPaper>
+
+            <MudTextField @bind-Value="_input"
+                          Label="Message"
+                          Placeholder="e.g. make it spicier"
+                          Immediate="true"
+                          Lines="2"
+                          Sizing="InputSizing.Auto"
+                          MaxLines="5"
+                          Disabled="_busy"
+                          Variant="Variant.Outlined"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@Icons.Material.Filled.Send"
+                          OnAdornmentClick="SendAsync"
+                          OnKeyUp="OnKeyUp" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Clear" Disabled="_busy || _messages.Count == 0">Clear</MudButton>
+        <MudButton OnClick="Close">Close</MudButton>
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   StartIcon="@Icons.Material.Filled.Send"
+                   OnClick="SendAsync"
+                   Disabled="_busy || string.IsNullOrWhiteSpace(_input)">
+            Send
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string RecipeTitle { get; set; } = "";
+
+    /// <summary>Id of the existing recipe being edited; null when the chat isn't tied to a saved recipe.</summary>
+    [Parameter] public int? RecipeId { get; set; }
+
+    private sealed record ChatMessage(bool FromUser, string Text);
+
+    private static readonly string[] _suggestions =
+    [
+        "Make it spicier",
+        "Swap an ingredient",
+        "Halve the servings",
+        "Add a step for resting"
+    ];
+
+    private readonly List<ChatMessage> _messages = [];
+    private string? _input;
+    private bool _busy;
+    private bool _changed;
+
+    private async Task OnKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            await SendAsync();
+        }
+    }
+
+    // UI only: the chat API isn't wired up yet. Replace the placeholder reply below with the real call,
+    // sending RecipeId when it has a value so the edit applies to that existing recipe.
+    // Set _changed = true after a successful edit so the caller refreshes.
+    private async Task SendAsync()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_input)) return;
+
+        _messages.Add(new ChatMessage(true, _input.Trim()));
+        _input = null;
+        _busy = true;
+        StateHasChanged();
+
+        await Task.Delay(600);
+
+        _messages.Add(new ChatMessage(false, "Recipe chat isn't connected yet, so no changes were made."));
+        _busy = false;
+    }
+
+    private void Clear() => _messages.Clear();
+
+    private void Close() => MudDialog.Close(DialogResult.Ok(_changed));
+}

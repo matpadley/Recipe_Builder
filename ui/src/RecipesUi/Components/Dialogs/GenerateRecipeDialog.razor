@@ -1,0 +1,93 @@
+@using RecipesUi.Models
+@inject IRecipeClient RecipeClient
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Generate recipe</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2">
+                Claude will write a vegetarian recipe from what's in your stock and staples, and save it.
+            </MudText>
+            <MudTextField @bind-Value="_type"
+                          Label="What kind of recipe?"
+                          Placeholder="e.g. dinner, curry, dessert, something with lentils"
+                          Immediate="true"
+                          Disabled="_busy"
+                          Variant="Variant.Outlined"
+                          OnKeyUp="OnKeyUp" />
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                @foreach (var t in _mealTypes)
+                {
+                    <MudChip T="string" Size="Size.Small" Disabled="_busy" OnClick="@(() => _type = t)">@t</MudChip>
+                }
+            </MudStack>
+            @if (_busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                <MudText Typo="Typo.caption">Generating, this can take up to a minute...</MudText>
+            }
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   StartIcon="@Icons.Material.Filled.AutoAwesome"
+                   OnClick="Generate"
+                   Disabled="_busy || string.IsNullOrWhiteSpace(_type)">
+            @(_busy ? "Generating..." : "Generate")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private static readonly string[] _mealTypes = ["breakfast", "lunch", "dinner", "dessert"];
+
+    private string? _type;
+    private string? _error;
+    private bool _busy;
+    private CancellationTokenSource? _cts;
+
+    private async Task OnKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !_busy && !string.IsNullOrWhiteSpace(_type))
+        {
+            await Generate();
+        }
+    }
+
+    private async Task Generate()
+    {
+        _busy = true;
+        _error = null;
+        _cts = new CancellationTokenSource();
+        try
+        {
+            var recipe = await RecipeClient.GenerateAsync(_type!.Trim(), _cts.Token);
+            MudDialog.Close(DialogResult.Ok(recipe));
+        }
+        catch (OperationCanceledException)
+        {
+            // Dialog was cancelled while generating.
+        }
+        catch (Exception ex)
+        {
+            _error = $"Couldn't generate a recipe: {ex.Message}";
+            _busy = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        _cts?.Cancel();
+        MudDialog.Cancel();
+    }
+}

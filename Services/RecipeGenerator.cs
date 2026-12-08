@@ -21,7 +21,7 @@ public sealed class RecipeGenerator(
         return reader.ReadToEnd();
     });
 
-    private static readonly JsonSerializerOptions Json = new()
+    internal static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
@@ -63,6 +63,23 @@ public sealed class RecipeGenerator(
         sb.AppendLine($"Recipe request: {type}");
         sb.AppendLine($"Servings: {servings ?? 2}");
         sb.AppendLine();
+        sb.Append(BuildStockSection(stock, staples));
+
+        sb.AppendLine();
+        sb.AppendLine("Saved recipes:");
+        foreach (var r in saved)
+        {
+            sb.AppendLine($"- {r.Title}" + (r.IsFavourite ? " (favourite)" : "") +
+                          (r.LastUsedUtc is { } d ? $" (last made {d:yyyy-MM-dd})" : ""));
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>The stock and staples lists, shared by the generate and chat prompts.</summary>
+    public static string BuildStockSection(IEnumerable<Ingredient> stock, IEnumerable<Staple> staples)
+    {
+        var sb = new StringBuilder();
         sb.AppendLine("Stock on hand (total = amount x available):");
         foreach (var i in stock.Where(i => i.Available > 0))
         {
@@ -77,15 +94,21 @@ public sealed class RecipeGenerator(
             sb.AppendLine($"- {s.Name}: {(s.Available ? "available" : "run out")}");
         }
 
-        sb.AppendLine();
-        sb.AppendLine("Saved recipes:");
-        foreach (var r in saved)
+        return sb.ToString();
+    }
+
+    /// <summary>Throws if a model-written recipe is missing the parts a recipe needs.</summary>
+    public static void ValidateRecipe(Recipe recipe)
+    {
+        if (string.IsNullOrWhiteSpace(recipe.Title) || recipe.Ingredients.Count == 0 || recipe.Steps.Count == 0)
         {
-            sb.AppendLine($"- {r.Title}" + (r.IsFavourite ? " (favourite)" : "") +
-                          (r.LastUsedUtc is { } d ? $" (last made {d:yyyy-MM-dd})" : ""));
+            throw new RecipeGenerationException("Generated recipe is missing title, ingredients or steps.");
         }
 
-        return sb.ToString();
+        if (recipe.Nutrition is null)
+        {
+            throw new RecipeGenerationException("Generated recipe is missing nutrition.");
+        }
     }
 
     public static Recipe ParseRecipe(string text)
@@ -108,15 +131,7 @@ public sealed class RecipeGenerator(
             throw new RecipeGenerationException("Claude returned an invalid recipe: " + ex.Message, inner: ex);
         }
 
-        if (string.IsNullOrWhiteSpace(recipe.Title) || recipe.Ingredients.Count == 0 || recipe.Steps.Count == 0)
-        {
-            throw new RecipeGenerationException("Generated recipe is missing title, ingredients or steps.");
-        }
-
-        if (recipe.Nutrition is null)
-        {
-            throw new RecipeGenerationException("Generated recipe is missing nutrition.");
-        }
+        ValidateRecipe(recipe);
 
         // The model doesn't set these; the app does.
         recipe.Id = 0;

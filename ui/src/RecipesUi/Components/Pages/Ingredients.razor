@@ -1,0 +1,203 @@
+@page "/ingredients"
+@inject IPantryClient Pantry
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Ingredients</PageTitle>
+
+<div class="d-flex align-center justify-space-between mb-4">
+    <MudText Typo="Typo.h4">Ingredients</MudText>
+    <div class="d-flex align-center gap-2">
+        <ImportButton T="Ingredient" Kind="ingredients" OnImport="ImportAsync" OnImported="LoadIngredients" FromCsv="IngredientsFromCsv" />
+        <ExportButton FileName="ingredients" Content="ExportCsv" Json="ExportJson" />
+        <MudTooltip Text="Add ingredient">
+            <MudIconButton Icon="@Icons.Material.Filled.Add"
+                           Color="Color.Primary"
+                           Variant="Variant.Filled"
+                           OnClick="OpenAddDialog" />
+        </MudTooltip>
+    </div>
+</div>
+
+<MudTable Items="_ingredients"
+          Filter="new Func<Ingredient, bool>(MatchesSearch)"
+          Loading="_ingredients is null"
+          LoadingProgressColor="Color.Primary"
+          Hover="true"
+          Striped="true"
+          Dense="true"
+          Elevation="2"
+          Breakpoint="Breakpoint.Sm">
+    <ToolBarContent>
+        <MudTextField @bind-Value="_search"
+                      Placeholder="Search ingredients"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      Immediate="true"
+                      Clearable="true"
+                      Class="mt-0" />
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel SortBy="new Func<Ingredient, object>(x => x.Name)">Ingredient</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel SortBy="new Func<Ingredient, object>(x => x.Amount)">Detail</MudTableSortLabel></MudTh>
+        <MudTh Style="width: 96px;"></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Ingredient">@context.Name</MudTd>
+        <MudTd DataLabel="Amount per item">
+            <table style="border-collapse: collapse; table-layout: fixed;">
+                <tr>
+                    <td style="width: 64px; text-align: right; padding: 0 4px 0 0; border: none;">@context.Amount</td>
+                    <td style="width: 64px; padding: 0; border: none;">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Text">@context.Unit</MudChip>
+                    </td>
+                    <td style="width: 56px; padding: 0; border: none;">
+                        @if (context.Available > 1)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Text">(@context.Available)</MudChip>
+                        }
+                    </td>
+                    <td style="width: 28px; padding: 0; border: none;">
+                        @if (context.Frozen)
+                        {
+                            <MudIcon Icon="@Icons.Material.Filled.AcUnit" Size="Size.Small" Color="Color.Info" Title="Frozen" />
+                        }
+                        @if (context.Canned)
+                        {
+                            <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" Color="Color.Warning" Title="Canned" />
+                        }
+                    </td>
+                </tr>
+            </table>
+        </MudTd>
+        <MudTd DataLabel="Actions">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                           Size="Size.Small"
+                           Color="Color.Primary"
+                           OnClick="@(() => OpenEditDialog(context))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                           Size="Size.Small"
+                           Color="Color.Error"
+                           OnClick="@(() => DeleteIngredient(context))" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Typo="Typo.body2">No ingredients yet.</MudText>
+    </NoRecordsContent>
+    <LoadingContent>
+        <MudText Typo="Typo.body2">Loading...</MudText>
+    </LoadingContent>
+</MudTable>
+
+@code {
+    private string _search = string.Empty;
+
+    private bool MatchesSearch(Ingredient item) =>
+        string.IsNullOrWhiteSpace(_search)
+        || item.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private List<Ingredient>? _ingredients;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadIngredients();
+    }
+
+    private string ExportCsv() => CsvExport.Build(
+        ["Ingredient", "Amount", "Unit", "Quantity available", "Frozen", "Canned", "Created (UTC)"],
+        (_ingredients ?? []).Select(i => new object?[] { i.Name, i.Amount, i.Unit, i.Available, i.Frozen, i.Canned, i.CreatedAtUtc }));
+
+    private static IReadOnlyList<Ingredient> IngredientsFromCsv(IReadOnlyList<CsvRow> rows) =>
+        rows.Select(r => new Ingredient
+        {
+            Name = r.Required("Ingredient", "Name"),
+            Amount = r.Decimal("Amount", 0),
+            Unit = r.Enum<MeasurementUnit>("Unit"),
+            Available = r.Int("Quantity available", 1),
+            Frozen = r.Bool("Frozen"),
+            Canned = r.Bool("Canned"),
+        }).ToList();
+
+    private string ExportJson() => JsonTransfer.Export("ingredients", _ingredients ?? []);
+
+    private async Task<ImportResult> ImportAsync(IReadOnlyList<Ingredient> items)
+    {
+        var names = (_ingredients ?? []).Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return await ImportResult.RunAsync(items, async i =>
+        {
+            var name = i.Name?.Trim() ?? "";
+            if (name.Length == 0) throw new InvalidOperationException("An ingredient has no name.");
+            if (!names.Add(name)) return false;
+            await Pantry.SaveIngredientAsync(new Ingredient
+            {
+                Name = name, Amount = i.Amount, Unit = i.Unit, Available = Math.Max(1, i.Available), Frozen = i.Frozen, Canned = i.Canned
+            });
+            return true;
+        });
+    }
+
+    private async Task LoadIngredients()
+    {
+        _ingredients = (await Pantry.GetIngredientsAsync())
+            .OrderByDescending(i => i.CreatedAtUtc ?? DateTime.MinValue)
+            .ToList();
+    }
+
+    private async Task OpenAddDialog()
+    {
+        var parameters = new DialogParameters<IngredientDialog>
+        {
+            { x => x.ExistingNames, _ingredients?.Select(i => i.Name).ToList() ?? [] }
+        };
+        var dialog = await DialogService.ShowAsync<IngredientDialog>("Add Ingredient", parameters);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false, Data: Ingredient ingredient })
+        {
+            await Pantry.SaveIngredientAsync(ingredient);
+
+            Snackbar.Add($"Saved {ingredient.Name}.", Severity.Success);
+            await LoadIngredients();
+        }
+    }
+
+    private async Task OpenEditDialog(Ingredient ingredient)
+    {
+        var parameters = new DialogParameters<IngredientDialog>
+        {
+            { x => x.Ingredient, ingredient },
+            { x => x.ExistingNames, _ingredients?.Where(i => i.Id != ingredient.Id).Select(i => i.Name).ToList() ?? [] }
+        };
+        var dialog = await DialogService.ShowAsync<IngredientDialog>("Edit Ingredient", parameters);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false, Data: Ingredient updated })
+        {
+            await Pantry.SaveIngredientAsync(updated);
+
+            Snackbar.Add($"Updated {updated.Name}.", Severity.Success);
+            await LoadIngredients();
+        }
+    }
+
+    private async Task DeleteIngredient(Ingredient ingredient)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete Ingredient",
+            $"Are you sure you want to delete \"{ingredient.Name}\"?",
+            yesText: "Delete",
+            cancelText: "Cancel");
+
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        await Pantry.DeleteIngredientAsync(ingredient.Id);
+
+        Snackbar.Add($"Deleted {ingredient.Name}.", Severity.Success);
+        await LoadIngredients();
+    }
+}

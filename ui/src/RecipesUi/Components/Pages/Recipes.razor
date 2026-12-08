@@ -1,0 +1,118 @@
+@page "/"
+@inject IRecipeClient RecipeClient
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>Saved recipes</PageTitle>
+<div class="d-flex align-center justify-space-between mb-4">
+    <MudText Typo="Typo.h4">Saved recipes</MudText>
+    <div class="d-flex align-center gap-2">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AutoAwesome" OnClick="OpenGenerateDialog">Generate recipe</MudButton>
+        <ImportButton T="Recipe" Kind="recipes" OnImport="ImportAsync" OnImported="Reload" />
+        <ExportButton FileName="recipes" Content="ExportCsv" Json="ExportJson" />
+    </div>
+</div>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
+    <MudTextField @bind-Value="_search" Immediate="true" Placeholder="Search" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:280px" />
+    <MudSelect T="string" @bind-Value="_tag" Label="Tag" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px">
+        @foreach (var t in _all.SelectMany(r => r.Tags).Distinct().OrderBy(t => t))
+        {
+            <MudSelectItem Value="t">@t</MudSelectItem>
+        }
+    </MudSelect>
+    <MudCheckBox @bind-Value="_favouritesOnly" Label="Favourites only" />
+</MudStack>
+
+<MudGrid>
+    @foreach (var r in Filtered)
+    {
+        <MudItem xs="12" sm="6" md="4">
+            <MudCard Class="h-100">
+                <MudCardHeader>
+                    <CardHeaderContent><MudText Typo="Typo.h6">@r.Title</MudText></CardHeaderContent>
+                    <CardHeaderActions>
+                        <MudIconButton Icon="@(r.IsFavourite ? Icons.Material.Filled.Favorite : Icons.Material.Outlined.FavoriteBorder)" Color="@(r.IsFavourite ? Color.Error : Color.Default)" OnClick="() => ToggleFavourite(r)" />
+                    </CardHeaderActions>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2">@r.Description</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">
+                        @if (r.Servings.HasValue) { <span>Serves @r.Servings · </span> }
+                        @((r.PrepMinutes ?? 0) + (r.CookMinutes ?? 0)) min
+                        @if (r.Nutrition is not null) { <span> · @r.Nutrition.Kcal kcal</span> }
+                    </MudText>
+                    <div class="mt-2">
+                        @foreach (var t in r.Tags) { <MudChip T="string" Size="Size.Small">@t</MudChip> }
+                    </div>
+                </MudCardContent>
+                <MudCardActions><MudButton Href="@($"/recipes/{r.Id}")" Variant="Variant.Text">View</MudButton></MudCardActions>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+@if (!Filtered.Any()) { <MudText Color="Color.Secondary">No recipes match.</MudText> }
+
+@code {
+    private IReadOnlyList<Recipe> _all = [];
+    private string? _search, _tag;
+    private bool _favouritesOnly;
+
+    private IEnumerable<Recipe> Filtered => _all
+        .Where(r => !_favouritesOnly || r.IsFavourite)
+        .Where(r => string.IsNullOrEmpty(_tag) || r.Tags.Contains(_tag))
+        .Where(r => string.IsNullOrWhiteSpace(_search) || r.Title.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    private string ExportCsv() => CsvExport.Build(
+        ["Title", "Description", "Servings", "Prep (min)", "Cook (min)", "Kcal", "Protein (g)", "Carbs (g)", "Tags", "Favourite", "Last made (UTC)", "Ingredients", "Method", "Notes"],
+        Filtered.Select(r => new object?[]
+        {
+            r.Title, r.Description, r.Servings, r.PrepMinutes, r.CookMinutes,
+            r.Nutrition?.Kcal, r.Nutrition?.ProteinG, r.Nutrition?.CarbsG,
+            string.Join("; ", r.Tags), r.IsFavourite, r.LastUsedUtc,
+            string.Join("; ", r.Ingredients.Select(RecipeText.Describe)),
+            string.Join(" ", r.Steps.Select((s, n) => $"{n + 1}. {s}")),
+            r.Notes
+        }));
+
+    private string ExportJson() => JsonTransfer.Export("recipes", Filtered);
+
+    private async Task OpenGenerateDialog()
+    {
+        var dialog = await DialogService.ShowAsync<GenerateRecipeDialog>("Generate recipe",
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false });
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: Recipe recipe })
+        {
+            Snackbar.Add($"Saved \"{recipe.Title}\".", Severity.Success);
+            Nav.NavigateTo($"/recipes/{recipe.Id}");
+        }
+    }
+
+    private async Task Reload() => _all = await RecipeClient.ListAsync();
+
+    private async Task<ImportResult> ImportAsync(IReadOnlyList<Recipe> items)
+    {
+        var titles = _all.Select(r => r.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return await ImportResult.RunAsync(items, async r =>
+        {
+            var title = r.Title?.Trim() ?? "";
+            if (title.Length == 0) throw new InvalidOperationException("A recipe has no title.");
+            if (!titles.Add(title)) return false;
+            r.Id = 0;
+            r.Title = title;
+            r.LastUsedUtc = null;
+            await RecipeClient.CreateAsync(r);
+            return true;
+        });
+    }
+
+    protected override async Task OnInitializedAsync() => _all = await RecipeClient.ListAsync();
+
+    private async Task ToggleFavourite(Recipe r)
+    {
+        await RecipeClient.SetFavouriteAsync(r.Id, !r.IsFavourite);
+        _all = await RecipeClient.ListAsync();
+    }
+}

@@ -19,6 +19,24 @@ public class DbRecipeStore(AppDbContext db) : IRecipeStore
         await db.SaveChangesAsync();
     }
 
+    public async Task<Recipe?> UpdateAsync(int id, Recipe updated)
+    {
+        var recipe = await db.Recipes.FindAsync(id);
+        if (recipe is null) return null;
+        recipe.Title = updated.Title;
+        recipe.Description = updated.Description;
+        recipe.Servings = updated.Servings;
+        recipe.PrepMinutes = updated.PrepMinutes;
+        recipe.CookMinutes = updated.CookMinutes;
+        recipe.Nutrition = updated.Nutrition;
+        recipe.Ingredients = [.. updated.Ingredients];
+        recipe.Steps = [.. updated.Steps];
+        recipe.Tags = [.. updated.Tags];
+        recipe.Notes = updated.Notes;
+        await db.SaveChangesAsync();
+        return recipe;
+    }
+
     public async Task SetFavouriteAsync(int id, bool isFavourite)
     {
         var recipe = await db.Recipes.FindAsync(id);

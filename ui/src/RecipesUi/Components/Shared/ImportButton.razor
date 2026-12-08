@@ -1,0 +1,70 @@
+@typeparam T
+@inject ISnackbar Snackbar
+
+<MudFileUpload T="IBrowserFile" Accept="@Accept" OnFilesChanged="OnFileChosen" @ref="_upload">
+    <CustomContent Context="upload">
+        <MudButton Variant="Variant.Outlined"
+                   Size="Size.Small"
+                   StartIcon="@Icons.Material.Filled.Upload"
+                   Disabled="_busy"
+                   OnClick="() => upload.OpenFilePickerAsync()">Import</MudButton>
+    </CustomContent>
+</MudFileUpload>
+
+@code {
+    /// <summary>The kind in the export envelope, e.g. "ingredients". Files of another kind are rejected.</summary>
+    [Parameter, EditorRequired] public string Kind { get; set; } = "";
+
+    /// <summary>Converts CSV rows to items. When set, .csv files are accepted as well as JSON.</summary>
+    [Parameter] public Func<IReadOnlyList<CsvRow>, IReadOnlyList<T>>? FromCsv { get; set; }
+
+    private string Accept => FromCsv is null ? ".json" : ".json,.csv";
+
+    /// <summary>Saves the parsed items through the service clients and reports what happened.</summary>
+    [Parameter, EditorRequired] public Func<IReadOnlyList<T>, Task<ImportResult>> OnImport { get; set; } = default!;
+
+    /// <summary>Raised after an import so the page can reload.</summary>
+    [Parameter] public EventCallback OnImported { get; set; }
+
+    private MudFileUpload<IBrowserFile>? _upload;
+    private bool _busy;
+
+    private async Task OnFileChosen(InputFileChangeEventArgs e)
+    {
+        _busy = true;
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(JsonTransfer.MaxFileBytes));
+            var text = await reader.ReadToEndAsync();
+            var isCsv = e.File.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+            if (isCsv && FromCsv is null) throw new FormatException("This page imports JSON files only.");
+            IReadOnlyList<T> items = isCsv ? FromCsv!(CsvImport.Parse(text)) : JsonTransfer.Import<T>(Kind, text);
+            if (items.Count == 0)
+            {
+                Snackbar.Add("The file has no items to import.", Severity.Warning);
+                return;
+            }
+
+            var result = await OnImport(items);
+            Snackbar.Add(result.Summary, result.Failed > 0 ? Severity.Warning : Severity.Success);
+            await OnImported.InvokeAsync();
+        }
+        catch (FormatException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        catch (IOException)
+        {
+            Snackbar.Add($"The file is too large (limit {JsonTransfer.MaxFileBytes / 1024 / 1024} MB).", Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Import failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+            if (_upload is not null) await _upload.ClearAsync(); // allow choosing the same file again
+        }
+    }
+}

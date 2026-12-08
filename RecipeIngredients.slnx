@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="RecipeIngredients.csproj" />
   <Project Path="RecipeIngredients.Tests/RecipeIngredients.Tests.csproj" />
+  <Project Path="ui/src/RecipesUi/RecipesUi.csproj" />
 </Solution>

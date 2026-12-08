@@ -20,3 +20,12 @@ public interface IRecipeCompletionClient
 {
     Task<string> CompleteAsync(string system, string user, CancellationToken ct);
 }
+
+/// <summary>One message in a chat; Role is "user" or "assistant".</summary>
+public sealed record ChatTurn(string Role, string Content);
+
+/// <summary>Sends a system prompt plus a conversation to a model and returns its text reply.</summary>
+public interface IRecipeChatClient
+{
+    Task<string> CompleteAsync(string system, IReadOnlyList<ChatTurn> messages, CancellationToken ct);
+}

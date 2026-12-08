@@ -11,11 +11,16 @@
     <Content Remove="RecipeIngredients.Tests\**" />
     <EmbeddedResource Remove="RecipeIngredients.Tests\**" />
     <None Remove="RecipeIngredients.Tests\**" />
+    <Compile Remove="ui\**" />
+    <Content Remove="ui\**" />
+    <EmbeddedResource Remove="ui\**" />
+    <None Remove="ui\**" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Anthropic" />
     <EmbeddedResource Include="Services\Prompts\pantry-recipe.md" LogicalName="pantry-recipe.md" />
+    <EmbeddedResource Include="Services\Prompts\recipe-chat.md" LogicalName="recipe-chat.md" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>
