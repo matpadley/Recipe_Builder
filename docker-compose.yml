@@ -20,8 +20,8 @@ services:
     restart: unless-stopped
     depends_on:
       - recipe-app
-    ports:
-      - "9101:8080"   # the home_app shell proxies /recipes/** here (Upstreams__recipes)
+    # No published port: the home_app shell proxies /recipes/** here over the shared homenet network.
+    networks: [default, homenet]
     extra_hosts:
       - "web.local:host-gateway"
     environment:
@@ -41,6 +41,10 @@ secrets:
     file: ./secrets/anthropic_api_key.txt   # Claude API key for POST /api/recipes/generate
   ConnectionStrings__Default:
     file: ./secrets/db_connection_string.txt
+
+networks:
+  homenet:
+    external: true
 
 volumes:
   recipe-data:
