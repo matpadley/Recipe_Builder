@@ -60,14 +60,9 @@ void AddRecipes()
 AddRecipes();
 builder.Services.AddSingleton(new DemoModeInfo(demo, problems));
 
-// Optional: the shell publishes the app list at {Shell:Url}/apps.json so every UI shows the same top bar.
-var shellUrl = builder.Configuration["Shell:Url"];
-builder.Services.AddSingleton(new ShellNavOptions(Uri.TryCreate(shellUrl?.TrimEnd('/') + "/", UriKind.Absolute, out var shell) ? shell : null));
-builder.Services.AddHttpClient<ShellNavClient>(http => http.Timeout = TimeSpan.FromSeconds(3));
-
 var app = builder.Build();
 
-// The shell proxies /recipes/** here, so the whole UI lives under this path base.
+// The shell proxies /apps/recipes/** here (framed in its own nav page), so the whole UI lives under this path base.
 var pathBase = builder.Configuration["PathBase"];
 if (!string.IsNullOrEmpty(pathBase)) app.UsePathBase(pathBase);
 

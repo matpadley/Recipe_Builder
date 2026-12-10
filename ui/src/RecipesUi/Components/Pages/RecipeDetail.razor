@@ -13,7 +13,7 @@
 else if (_recipe is null)
 {
     <MudAlert Severity="Severity.Warning">Recipe not found.</MudAlert>
-    <MudButton Href="/recipes" Class="mt-2">Back to recipes</MudButton>
+    <MudButton Href="@Nav.BaseUri" Class="mt-2">Back to recipes</MudButton>
 }
 else
 {
@@ -65,7 +65,7 @@ else
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Chat" OnClick="OpenChatAsync">Edit with chat</MudButton>
         <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteAsync">Delete</MudButton>
         <ExportButton FileName="@($"recipe-{Slug(_recipe.Title)}")" Content="ExportCsv" Json="ExportJson" />
-        <MudButton Variant="Variant.Text" Href="/recipes">Back</MudButton>
+        <MudButton Variant="Variant.Text" Href="@Nav.BaseUri">Back</MudButton>
     </MudStack>
 }
 
@@ -143,6 +143,6 @@ else
     private async Task DeleteAsync()
     {
         await RecipeClient.DeleteAsync(Id);
-        Nav.NavigateTo("/recipes");
+        Nav.NavigateTo(Nav.BaseUri);
     }
 }

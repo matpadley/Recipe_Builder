@@ -20,15 +20,14 @@ services:
     restart: unless-stopped
     depends_on:
       - recipe-app
-    # No published port: the home_app shell proxies /recipes/** here over the shared homenet network.
+    # No published port: the home_app shell proxies /apps/recipes/** here over the shared homenet network.
     networks: [default, homenet]
     extra_hosts:
       - "web.local:host-gateway"
     environment:
       TZ: Europe/London
-      PathBase: /recipes
+      PathBase: /apps/recipes
       Services__Recipes__BaseUrl: http://recipe-app:8080   # compose network, no host hop
-      Shell__Url: ${SHELL_URL:-http://web.local:9000}      # shared top bar; optional
     secrets:
       # Same key file as the API. The UI never gets the Anthropic key or the DB connection string.
       - source: Api__Key

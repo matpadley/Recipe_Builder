@@ -47,7 +47,7 @@
                         @foreach (var t in r.Tags) { <MudChip T="string" Size="Size.Small">@t</MudChip> }
                     </div>
                 </MudCardContent>
-                <MudCardActions><MudButton Href="@($"/recipes/{r.Id}")" Variant="Variant.Text">View</MudButton></MudCardActions>
+                <MudCardActions><MudButton Href="@r.Id.ToString()" Variant="Variant.Text">View</MudButton></MudCardActions>
             </MudCard>
         </MudItem>
     }
@@ -86,7 +86,7 @@
         if (result is { Canceled: false, Data: Recipe recipe })
         {
             Snackbar.Add($"Saved \"{recipe.Title}\".", Severity.Success);
-            Nav.NavigateTo($"/recipes/{recipe.Id}");
+            Nav.NavigateTo(recipe.Id.ToString());
         }
     }
 

@@ -1,7 +1,6 @@
 @inherits LayoutComponentBase
 @inject NavigationManager Nav
 @inject DemoModeInfo Demo
-@inject ShellNavClient Shell
 
 <MudThemeProvider @ref="_provider" @bind-IsDarkMode="_dark" />
 <MudPopoverProvider />
@@ -9,28 +8,6 @@
 <MudSnackbarProvider />
 
 <MudLayout>
-    <MudAppBar Elevation="1">
-        <MudText Typo="Typo.h6" Class="mr-4 d-none d-md-block">Home</MudText>
-        @foreach (var a in _apps)
-        {
-            var active = a.Key == "recipes";
-            <MudButton Href="@a.Href" Color="Color.Inherit" StartIcon="@IconFor(a.Icon)" Class="mr-1"
-                       Style="@(active ? "background:rgba(255,255,255,.22);font-weight:600" : null)">
-                <span class="d-none d-sm-inline">@a.Title</span>
-            </MudButton>
-        }
-        @if (_apps.Count == 0)
-        {
-            <MudText Typo="Typo.h6">Recipes</MudText>
-        }
-        <MudSpacer />
-        @if (Demo.Services.Count > 0)
-        {
-            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Class="mr-2 d-none d-sm-flex">Demo data: @string.Join(", ", Demo.Services)</MudChip>
-        }
-        <MudIconButton Icon="@(_dark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)" Color="Color.Inherit" OnClick="() => _dark = !_dark" />
-    </MudAppBar>
-
     <MudMainContent>
         <MudContainer MaxWidth="MaxWidth.Large" Class="my-4">
             @if (Demo.Problems.Count > 0)
@@ -83,11 +60,6 @@
         new("Staples", "staples", Icons.Material.Filled.Inventory2),
     ];
 
-    private IReadOnlyList<ShellApp> _apps = [];
-
-    private static string IconFor(string name) =>
-        typeof(Icons.Material.Filled).GetField(name)?.GetValue(null) as string ?? Icons.Material.Filled.Apps;
-
     private int TabIndex
     {
         get
@@ -106,8 +78,6 @@
     private MudThemeProvider? _provider;
     private bool _dark;
     private ErrorBoundary? _boundary;
-
-    protected override async Task OnInitializedAsync() => _apps = await Shell.GetAppsAsync();
 
     protected override void OnParametersSet()
     {
